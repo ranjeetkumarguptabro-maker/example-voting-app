@@ -86,3 +86,11 @@ The workflow in `.github/workflows/vote-smoke-test.yml` runs on pull requests (o
 
 ### Limitation
 The smoke test only checks that the `vote` container starts and serves HTTP `200` on `GET /`. It does not test submitting votes (`POST /`) or integration with Redis, the worker, Postgres, or the `result` app, and because `./vote/requirements.txt` has unpinned dependencies, upstream package releases can still change build or runtime behavior between runs.
+
+### Tested environment
+- Baseline commit: `63e9150ca17af4ed05880d4245e486481f73fcb4`
+- Verified workflow commit: `3e47097b9359f2e2f692bd47ae5d2d0167046755` (tested via PR check on `dfe78e6458b37b342703bd15227c99e73c97dfb0`; this commit adds these environment notes and re-runs the same check)
+- Runner: GitHub-hosted `ubuntu-24.04` (Ubuntu 24.04.5 LTS, runner `2.338.2`)
+- Docker: `28.0.4` (`build b8034c0`)
+- curl: `8.5.0`
+- git: `2.56.1`
