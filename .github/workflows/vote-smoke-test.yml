@@ -68,3 +68,14 @@ jobs:
             head -n 20 /tmp/vote-resp.txt
           fi
           exit 1
+
+      - name: Show container logs on failure
+        if: failure()
+        run: |
+          docker ps -a --filter "name=^/${CONTAINER}$"
+          docker inspect -f 'status={{.State.Status}} exit_code={{.State.ExitCode}} oom={{.State.OOMKilled}}' "$CONTAINER" || true
+          docker logs "$CONTAINER" 2>&1 || true
+
+      - name: Remove test container
+        if: always()
+        run: docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
