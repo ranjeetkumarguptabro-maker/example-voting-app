@@ -47,6 +47,12 @@ jobs:
           code=""
 
           for i in $(seq 1 "$max_attempts"); do
+            status=$(docker inspect -f '{{.State.Status}}' "$CONTAINER" 2>/dev/null || echo "missing")
+            if [ "$status" != "running" ]; then
+              echo "Container stopped unexpectedly (status: $status)"
+              exit 1
+            fi
+
             if code=$(curl -sS -o /tmp/vote-resp.txt -w '%{http_code}' \
               --connect-timeout 2 --max-time 5 "$url") && [ "$code" = "200" ]; then
               echo "Got HTTP 200 from $url on attempt $i"
@@ -58,4 +64,7 @@ jobs:
           done
 
           echo "Timed out waiting for HTTP 200 from $url (last status: ${code:-none})"
+          if [ -s /tmp/vote-resp.txt ]; then
+            head -n 20 /tmp/vote-resp.txt
+          fi
           exit 1
