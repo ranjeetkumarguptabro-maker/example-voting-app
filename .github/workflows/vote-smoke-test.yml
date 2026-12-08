@@ -1,0 +1,29 @@
+name: Vote Smoke Test
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  vote-smoke-test:
+    name: Vote image smoke test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      IMAGE: vote-ci-test:local
+
+    steps:
+      - name: Checkout PR code
+        uses: actions/checkout@v4
+
+      - name: Print commit and tool versions
+        run: |
+          echo "PR head: ${{ github.event.pull_request.head.sha }}"
+          echo "Checked out: $(git rev-parse HEAD)"
+          docker --version
+          curl --version | head -n 1
+
+      - name: Build vote image
+        run: docker build -f ./vote/Dockerfile -t "$IMAGE" ./vote
