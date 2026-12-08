@@ -13,6 +13,8 @@ jobs:
     timeout-minutes: 10
     env:
       IMAGE: vote-ci-test:local
+      CONTAINER: vote-ci-test
+      HOST_PORT: "8080"
 
     steps:
       - name: Checkout PR code
@@ -27,3 +29,33 @@ jobs:
 
       - name: Build vote image
         run: docker build -f ./vote/Dockerfile -t "$IMAGE" ./vote
+
+      - name: Start vote container
+        run: |
+          docker run -d \
+            --name "$CONTAINER" \
+            -p "127.0.0.1:${HOST_PORT}:80" \
+            "$IMAGE"
+
+      - name: Check HTTP 200 on /
+        run: |
+          set -euo pipefail
+
+          url="http://127.0.0.1:${HOST_PORT}/"
+          max_attempts=15
+          sleep_secs=2
+          code=""
+
+          for i in $(seq 1 "$max_attempts"); do
+            if code=$(curl -sS -o /tmp/vote-resp.txt -w '%{http_code}' \
+              --connect-timeout 2 --max-time 5 "$url") && [ "$code" = "200" ]; then
+              echo "Got HTTP 200 from $url on attempt $i"
+              exit 0
+            fi
+
+            echo "Attempt $i/$max_attempts: status ${code:-none}, retrying in ${sleep_secs}s..."
+            sleep "$sleep_secs"
+          done
+
+          echo "Timed out waiting for HTTP 200 from $url (last status: ${code:-none})"
+          exit 1
