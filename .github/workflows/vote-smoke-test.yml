@@ -1,0 +1,81 @@
+name: Vote Smoke Test
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  vote-smoke-test:
+    name: Vote image smoke test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      IMAGE: vote-ci-test:local
+      CONTAINER: vote-ci-test
+      HOST_PORT: "8080"
+
+    steps:
+      - name: Checkout PR code
+        uses: actions/checkout@v4
+
+      - name: Print commit and tool versions
+        run: |
+          echo "PR head: ${{ github.event.pull_request.head.sha }}"
+          echo "Checked out: $(git rev-parse HEAD)"
+          docker --version
+          curl --version | head -n 1
+
+      - name: Build vote image
+        run: docker build -f ./vote/Dockerfile -t "$IMAGE" ./vote
+
+      - name: Start vote container
+        run: |
+          docker run -d \
+            --name "$CONTAINER" \
+            -p "127.0.0.1:${HOST_PORT}:80" \
+            "$IMAGE"
+
+      - name: Check HTTP 200 on /
+        run: |
+          set -euo pipefail
+
+          url="http://127.0.0.1:${HOST_PORT}/"
+          max_attempts=15
+          sleep_secs=2
+          code=""
+
+          for i in $(seq 1 "$max_attempts"); do
+            status=$(docker inspect -f '{{.State.Status}}' "$CONTAINER" 2>/dev/null || echo "missing")
+            if [ "$status" != "running" ]; then
+              echo "Container stopped unexpectedly (status: $status)"
+              exit 1
+            fi
+
+            if code=$(curl -sS -o /tmp/vote-resp.txt -w '%{http_code}' \
+              --connect-timeout 2 --max-time 5 "$url") && [ "$code" = "200" ]; then
+              echo "Got HTTP 200 from $url on attempt $i"
+              exit 0
+            fi
+
+            echo "Attempt $i/$max_attempts: status ${code:-none}, retrying in ${sleep_secs}s..."
+            sleep "$sleep_secs"
+          done
+
+          echo "Timed out waiting for HTTP 200 from $url (last status: ${code:-none})"
+          if [ -s /tmp/vote-resp.txt ]; then
+            head -n 20 /tmp/vote-resp.txt
+          fi
+          exit 1
+
+      - name: Show container logs on failure
+        if: failure()
+        run: |
+          docker ps -a --filter "name=^/${CONTAINER}$"
+          docker inspect -f 'status={{.State.Status}} exit_code={{.State.ExitCode}} oom={{.State.OOMKilled}}' "$CONTAINER" || true
+          docker logs "$CONTAINER" 2>&1 || true
+
+      - name: Remove test container
+        if: always()
+        run: docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
